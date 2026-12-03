@@ -1,0 +1,12 @@
+# Python dependencies for snartshop_ai
+fastapi
+uvicorn
+pydantic
+openai
+pandas
+python-dotenv
+sqlalchemy
+psycopg2-binary
+streamlit
+langchain
+pytest

@@ -1,0 +1,34 @@
+import logging
+import sys
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from app.api import router
+
+
+LOG_FILE = Path.cwd() / "smart_shop_ai.log"
+formatter = logging.Formatter(
+    "%(asctime)s %(levelname)s %(name)s: %(message)s"
+)
+file_handler = logging.FileHandler(LOG_FILE)
+file_handler.setFormatter(formatter)
+
+console_handler = logging.StreamHandler(sys.stdout)
+console_handler.setFormatter(formatter)
+
+root_logger = logging.getLogger()
+root_logger.setLevel(logging.INFO)
+if not any(
+    getattr(handler, "smart_shop_ai_handler", False)
+    for handler in root_logger.handlers
+):
+    file_handler.smart_shop_ai_handler = True
+    console_handler.smart_shop_ai_handler = True
+    root_logger.addHandler(file_handler)
+    root_logger.addHandler(console_handler)
+
+app = FastAPI(title="SmartShop AI")
+app.include_router(router)
+app.mount("/static", StaticFiles(directory="static", html=True), name="static")

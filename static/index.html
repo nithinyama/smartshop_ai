@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SmartShop AI</title>
+  <style>
+    body {
+      max-width: 700px;
+      margin: 40px auto;
+      padding: 0 20px;
+      font-family: Arial, sans-serif;
+      line-height: 1.6;
+    }
+    form {
+      display: flex;
+      gap: 10px;
+      margin: 24px 0;
+    }
+    input {
+      flex: 1;
+      padding: 10px;
+      font-size: 16px;
+    }
+    button {
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    #response {
+      min-height: 24px;
+      padding: 16px 18px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background: #fff;
+    }
+    #response h1, #response h2, #response h3 {
+      margin-top: 1.1em;
+      margin-bottom: 0.45em;
+      line-height: 1.25;
+    }
+    #response h2 { border-bottom: 1px solid #e7e7e7; padding-bottom: 5px; }
+    #response p { margin: 0.55em 0; }
+    #response ul, #response ol { margin: 0.55em 0; padding-left: 1.5em; }
+    #response li { margin: 0.25em 0; }
+    #response hr { border: 0; border-top: 1px solid #ddd; margin: 1em 0; }
+    #response strong { font-weight: 700; }
+    #response code {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: #f2f2f2;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    #response pre {
+      overflow-x: auto;
+      padding: 12px;
+      border-radius: 6px;
+      background: #f2f2f2;
+    }
+    #response pre code { padding: 0; background: transparent; }
+    #response blockquote {
+      margin: 0.75em 0;
+      padding-left: 12px;
+      border-left: 3px solid #bbb;
+      color: #555;
+    }
+  </style>
+</head>
+<body>
+  <h1>Welcome to SmartShop AI!</h1>
+  <p>Ask me about reviews, comparisons, or product recommendations.</p>
+
+  <form id="query-form">
+    <input
+      id="query"
+      name="query"
+      type="text"
+      placeholder="Ask about a product..."
+      required
+    >
+    <button type="submit">Ask</button>
+  </form>
+
+  <div id="response" aria-live="polite">Your response will appear here.</div>
+
+  <script>
+    const form = document.getElementById("query-form");
+    const queryInput = document.getElementById("query");
+    const responseElement = document.getElementById("response");
+
+    function escapeHtml(value) {
+      return value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    function renderInline(value) {
+      let text = escapeHtml(value);
+      text = text.replace(/`([^`]+)`/g, "<code>$1</code>");
+      text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      text = text.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+      text = text.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return text;
+    }
+
+    function renderMarkdown(markdown) {
+      const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+      let html = "";
+      let paragraph = [];
+      let listType = null;
+      let listItems = [];
+
+      const flushParagraph = () => {
+        if (paragraph.length) {
+          html += `<p>${renderInline(paragraph.join(" "))}</p>`;
+          paragraph = [];
+        }
+      };
+
+      const flushList = () => {
+        if (listType && listItems.length) {
+          html += `<${listType}>${listItems.map(item => `<li>${renderInline(item)}</li>`).join("")}</${listType}>`;
+        }
+        listType = null;
+        listItems = [];
+      };
+
+      for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+          flushParagraph();
+          flushList();
+          continue;
+        }
+
+        if (/^```/.test(trimmed)) {
+          flushParagraph();
+          flushList();
+          const code = [];
+          index++;
+          while (index < lines.length && !/^```/.test(lines[index].trim())) {
+            code.push(lines[index]);
+            index++;
+          }
+          html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+          continue;
+        }
+
+        const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+        if (heading) {
+          flushParagraph();
+          flushList();
+          const level = heading[1].length;
+          html += `<h${level}>${renderInline(heading[2])}</h${level}>`;
+          continue;
+        }
+
+        if (/^---+$/.test(trimmed) || /^===+$/.test(trimmed)) {
+          flushParagraph();
+          flushList();
+          html += "<hr>";
+          continue;
+        }
+
+        const unordered = trimmed.match(/^[-*+]\s+(.+)$/);
+        if (unordered) {
+          flushParagraph();
+          if (listType !== "ul") {
+            flushList();
+            listType = "ul";
+          }
+          listItems.push(unordered[1]);
+          continue;
+        }
+
+        const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (ordered) {
+          flushParagraph();
+          if (listType !== "ol") {
+            flushList();
+            listType = "ol";
+          }
+          listItems.push(ordered[1]);
+          continue;
+        }
+
+        if (trimmed.startsWith("> ")) {
+          flushParagraph();
+          flushList();
+          html += `<blockquote>${renderInline(trimmed.slice(2))}</blockquote>`;
+          continue;
+        }
+
+        flushList();
+        paragraph.push(trimmed);
+      }
+
+      flushParagraph();
+      flushList();
+      return html;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      responseElement.textContent = "Thinking...";
+
+      try {
+        const response = await fetch("/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: queryInput.value })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.detail || "The request failed.");
+        }
+
+        responseElement.innerHTML = renderMarkdown(data.response);
+      } catch (error) {
+        responseElement.textContent = error.message;
+      }
+    });
+  </script>
+</body>
+</html>
