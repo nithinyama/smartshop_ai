@@ -83,6 +83,7 @@
   <div id="response" aria-live="polite">Your response will appear here.</div>
 
   <script>
+    const API_BASE_URL = "https://smartshop-ai.onrender.com";
     const form = document.getElementById("query-form");
     const queryInput = document.getElementById("query");
     const responseElement = document.getElementById("response");
@@ -210,7 +211,7 @@
       responseElement.textContent = "Thinking...";
 
       try {
-        const response = await fetch("/query", {
+        const response = await fetch(`${API_BASE_URL}/query`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ query: queryInput.value })

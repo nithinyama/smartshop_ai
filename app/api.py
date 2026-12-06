@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.agents import run_query
@@ -21,6 +21,13 @@ async def handle_query(input: QueryInput):
         return {"response": response}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.get("/config")
+async def config(request: Request):
+    """Return public frontend configuration."""
+    api_base_url = getattr(request.app.state, "api_base_url", None)
+    return {"api_base_url": api_base_url}
 
 
 @router.get("/")

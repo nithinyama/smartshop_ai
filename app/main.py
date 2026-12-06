@@ -1,8 +1,10 @@
 import logging
+import os
 import sys
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import router
@@ -30,5 +32,23 @@ if not any(
     root_logger.addHandler(console_handler)
 
 app = FastAPI(title="SmartShop AI")
+
+allowed_origins = {
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "CORS_ORIGINS",
+        "http://localhost,http://localhost:7860,http://127.0.0.1:7860,https://smartshopai-static.vercel.app",
+    ).split(",")
+    if origin.strip()
+}
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=sorted(allowed_origins),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+)
+
 app.include_router(router)
 app.mount("/static", StaticFiles(directory="static", html=True), name="static")
