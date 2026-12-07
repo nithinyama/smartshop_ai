@@ -101,10 +101,13 @@ def retrieve(query: str, top_k: int = 5) -> str:
         include_metadata=True
     )
 
+    matches = results.get("matches", [])
+    logger.info("Pinecone returned %d matches for query.", len(matches))
+
     # 3. Compile the context
     retrieved_texts = []
 
-    for match in results.get('matches', []):
+    for match in matches:
         text_chunk = match.get('metadata', {}).get('chunk_text', 'No context available.')
         retrieved_texts.append(text_chunk)
 

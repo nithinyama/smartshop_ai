@@ -108,9 +108,11 @@ def initialize_specialist_agents():
 def recommendation_node(state: RecommendationState):
 
     logger.info("--- Node 1: Running Product Recommendation Agent ---")
+    thread_id = state.get("thread_id", "shared-workflow-session")
+    start_time = time.perf_counter()
+    logger.info("Recommendation node started session_id=%s", thread_id)
     state["current_agent"] = "product_rec_agent"
 
-    thread_id = state.get("thread_id", "shared-workflow-session")
     agent_config = {"configurable": {"thread_id": thread_id}}
 
     response = product_rec_agent.invoke(
@@ -119,22 +121,36 @@ def recommendation_node(state: RecommendationState):
     )
 
     text_output = response["messages"][-1].content
+    duration = time.perf_counter() - start_time
+    logger.info(
+        "Recommendation node completed session_id=%s duration=%.2fs output_chars=%d",
+        thread_id,
+        duration,
+        len(text_output),
+    )
 
     return {
         "recommendation_text": text_output
     }
 
+
 def review_and_report_node(state: RecommendationState):
-
-    logger.info("--- Node 2: Running Review Summarization Agent (LCEL Chain) ---")
+    logger.info("--- Node 2: Running Review Summarization Agent ---")
+    thread_id = state.get("thread_id", "shared-workflow-session")
+    start_time = time.perf_counter()
+    logger.info("Review node started session_id=%s", thread_id)
     state["current_agent"] = "review_sum_agent"
-
-    logger.info(f"Print the recommendation node output:\n {state.get('recommendation_text')}")
 
     # Invoke the chain directly by passing our state dictionary
     response = review_sum_agent.invoke(state)
 
-    logger.info(f"Print the review node output:\n {response.content}")
+    duration = time.perf_counter() - start_time
+    logger.info(
+        "Review node completed session_id=%s duration=%.2fs output_chars=%d",
+        thread_id,
+        duration,
+        len(response.content),
+    )
     return {
         "final_report": response.content
     }
@@ -161,11 +177,12 @@ logger.info("🔗 Execution order: START → recommendation → review → END")
 product_rec_agent, review_sum_agent = initialize_specialist_agents()
 
 def run_query(query: str, session_id: str) -> str:
-    logger.info("="*60)
-    logger.info("🤖 MULTI-AGENT SYSTEM: Starting pipeline...")
-    logger.info("="*60)
-
-    start_time = time.time()
+    start_time = time.perf_counter()
+    logger.info(
+        "LangGraph pipeline started session_id=%s query_length=%d",
+        session_id,
+        len(query),
+    )
 
     # Initial state — only the input field is filled
     initial_state = {
@@ -176,23 +193,24 @@ def run_query(query: str, session_id: str) -> str:
         "current_agent": "starting"
     }
 
-    # Run the graph!
     try:
         final_state = app.invoke(initial_state)
     except Exception as exc:
-        multi_agent_time = time.time() - start_time
-        logger.error("=" * 60)
-        logger.error("❌ MULTI-AGENT PIPELINE COMPLETE WITH ERROR!")
-        logger.error("⏱️  Total time: %.1fs", multi_agent_time)
-        logger.exception("Multi-agent pipeline failed: %s", exc)
-        logger.error("=" * 60)
+        duration = time.perf_counter() - start_time
+        logger.exception(
+            "LangGraph pipeline failed session_id=%s duration=%.2fs",
+            session_id,
+            duration,
+        )
         raise
 
-    multi_agent_time = time.time() - start_time
+    duration = time.perf_counter() - start_time
+    final_report = final_state.get("final_report", "")
+    logger.info(
+        "LangGraph pipeline completed session_id=%s duration=%.2fs output_chars=%d",
+        session_id,
+        duration,
+        len(final_report),
+    )
 
-    logger.info(f"{'='*60}")
-    logger.info("✅ MULTI-AGENT PIPELINE COMPLETE!")
-    logger.info(f"⏱️  Total time: {multi_agent_time:.1f}s")
-    logger.info(f"{'='*60}")
-
-    return final_state.get("final_report", "")  # Return the final report from the workflow state
+    return final_report
