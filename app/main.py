@@ -35,10 +35,7 @@ app = FastAPI(title="SmartShop AI")
 
 allowed_origins = {
     origin.strip().rstrip("/")
-    for origin in os.getenv(
-        "CORS_ORIGINS",
-        "http://localhost,http://localhost:7860,http://127.0.0.1:7860,https://smartshopai-static.vercel.app",
-    ).split(",")
+    for origin in os.getenv("CORS_ORIGINS").split(",")
     if origin.strip()
 }
 
