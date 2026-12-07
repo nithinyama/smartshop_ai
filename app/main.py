@@ -33,6 +33,8 @@ if not any(
 
 app = FastAPI(title="SmartShop AI")
 
+print("SmartShop AI application started", flush=True)
+
 allowed_origins = {
     origin.strip().rstrip("/")
     for origin in os.getenv("CORS_ORIGINS",
