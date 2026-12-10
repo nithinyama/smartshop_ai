@@ -6,32 +6,84 @@
   <title>SmartShop AI</title>
   <style>
     body {
-      max-width: 700px;
-      margin: 40px auto;
-      padding: 0 20px;
+      min-height: 100vh;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      box-sizing: border-box;
       font-family: Arial, sans-serif;
       line-height: 1.6;
+      color: #20263a;
+      background:
+        radial-gradient(circle at 10% 15%, rgba(255, 198, 74, 0.25) 0 5%, transparent 5.2%),
+        radial-gradient(circle at 90% 20%, rgba(74, 144, 226, 0.18) 0 7%, transparent 7.2%),
+        radial-gradient(circle at 15% 85%, rgba(255, 128, 171, 0.16) 0 8%, transparent 8.2%),
+        linear-gradient(135deg, #f7f9ff 0%, #eef3ff 48%, #fff8ec 100%);
+    }
+    body::before {
+      content: "🛍️  🛒  🏷️  🎁";
+      position: fixed;
+      inset: 24px 20px auto;
+      z-index: -1;
+      text-align: center;
+      font-size: 28px;
+      letter-spacing: 24px;
+      opacity: 0.13;
+      filter: grayscale(20%);
+      pointer-events: none;
     }
     form {
       display: flex;
       gap: 10px;
       margin: 24px 0;
+      padding: 12px;
+      border: 1px solid rgba(74, 144, 226, 0.18);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 12px 35px rgba(72, 92, 146, 0.12);
+      backdrop-filter: blur(8px);
     }
     input {
       flex: 1;
-      padding: 10px;
+      min-width: 0;
+      padding: 12px;
       font-size: 16px;
+      border: 1px solid #d9dfec;
+      border-radius: 9px;
+      outline: none;
+      background: #fff;
+    }
+    input:focus {
+      border-color: #4a90e2;
+      box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.12);
+    }
+    .query-details {
+      display: flex;
+      justify-content: flex-end;
+      margin: -16px 0 20px;
+      color: #666;
+      font-size: 13px;
     }
     button {
-      padding: 10px 16px;
+      padding: 10px 18px;
+      border: 0;
+      border-radius: 9px;
+      color: #fff;
+      background: linear-gradient(135deg, #4a90e2, #6757b4);
       cursor: pointer;
+      font-weight: 700;
+    }
+    button:disabled {
+      opacity: 0.65;
+      cursor: wait;
     }
     #response {
       min-height: 24px;
       padding: 16px 18px;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      background: #fff;
+      border: 1px solid rgba(74, 144, 226, 0.16);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 14px 40px rgba(72, 92, 146, 0.11);
     }
     #response h1, #response h2, #response h3 {
       margin-top: 1.1em;
@@ -63,6 +115,105 @@
       border-left: 3px solid #bbb;
       color: #555;
     }
+    .agent-loader {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      min-height: 110px;
+      text-align: left;
+    }
+    .shopping-agent {
+      position: relative;
+      width: 76px;
+      height: 76px;
+      flex: 0 0 76px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #eef5ff, #fff1d6);
+      animation: agent-bounce 1.3s ease-in-out infinite;
+    }
+    .agent-head {
+      position: absolute;
+      left: 19px;
+      top: 20px;
+      width: 38px;
+      height: 34px;
+      border: 3px solid #5666a8;
+      border-radius: 11px;
+      background: #fff;
+    }
+    .agent-head::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: -10px;
+      width: 2px;
+      height: 8px;
+      background: #5666a8;
+    }
+    .agent-head::after {
+      content: "";
+      position: absolute;
+      left: 14px;
+      top: -13px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ffc64a;
+      box-shadow: 0 0 0 3px #fff2c7;
+      animation: agent-signal 1s ease-in-out infinite;
+    }
+    .agent-eyes {
+      position: absolute;
+      left: 8px;
+      top: 10px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #4a90e2;
+      box-shadow: 15px 0 #4a90e2;
+      animation: agent-blink 2.4s infinite;
+    }
+    .agent-cart {
+      position: absolute;
+      right: 3px;
+      bottom: 4px;
+      font-size: 21px;
+      animation: cart-roll 1.3s ease-in-out infinite;
+    }
+    .agent-status strong {
+      display: block;
+      color: #5666a8;
+      font-size: 16px;
+    }
+    .agent-status span {
+      color: #777f95;
+      font-size: 13px;
+    }
+    .agent-dots::after {
+      content: "";
+      animation: agent-dots 1.2s steps(4, end) infinite;
+    }
+    @keyframes agent-bounce {
+      0%, 100% { transform: translateY(0) rotate(-1deg); }
+      50% { transform: translateY(-5px) rotate(1deg); }
+    }
+    @keyframes agent-blink {
+      0%, 92%, 100% { transform: scaleY(1); }
+      95% { transform: scaleY(0.15); }
+    }
+    @keyframes agent-signal {
+      50% { box-shadow: 0 0 0 7px rgba(255, 198, 74, 0.22); }
+    }
+    @keyframes cart-roll {
+      50% { transform: translateX(4px) rotate(8deg); }
+    }
+    @keyframes agent-dots {
+      0% { content: ""; }
+      25% { content: "."; }
+      50% { content: ".."; }
+      75%, 100% { content: "..."; }
+    }
   </style>
 </head>
 <body>
@@ -74,19 +225,42 @@
       id="query"
       name="query"
       type="text"
+      maxlength="500"
       placeholder="Ask about a product..."
       required
+      aria-describedby="query-count"
     >
-    <button type="submit">Ask</button>
+    <button id="ask-button" type="submit">Ask</button>
   </form>
+  <div class="query-details">
+    <span id="query-count">0 / 500 characters</span>
+  </div>
 
   <div id="response" aria-live="polite">Your response will appear here.</div>
 
   <script>
-    const API_BASE_URL = "https://smartshop-ai-kcv3.onrender.com";
+    const localHosts = new Set(["localhost", "127.0.0.1"]);
+    const API_BASE_URL = localHosts.has(window.location.hostname)
+      ? "http://127.0.0.1:7860"
+      : "https://smartshop-ai-kcv3.onrender.com";
+
+    let sessionId = sessionStorage.getItem("smartshop_session_id");
+    if (!sessionId) {
+      sessionId = typeof crypto.randomUUID === "function"
+        ? `${crypto.randomUUID()}`
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      sessionStorage.setItem("smartshop_session_id", sessionId);
+    }
+
     const form = document.getElementById("query-form");
     const queryInput = document.getElementById("query");
     const responseElement = document.getElementById("response");
+    const queryCount = document.getElementById("query-count");
+    const askButton = document.getElementById("ask-button");
+
+    queryInput.addEventListener("input", () => {
+      queryCount.textContent = `${queryInput.value.length} / 500 characters`;
+    });
 
     function escapeHtml(value) {
       return value
@@ -208,24 +382,62 @@
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      responseElement.textContent = "Thinking...";
+
+      const query = queryInput.value.trim();
+      if (!query) {
+        responseElement.textContent = "Please enter a product question.";
+        queryInput.focus();
+        return;
+      }
+      if (query.length > 500) {
+        responseElement.textContent = "Please keep your query to 500 characters or fewer.";
+        return;
+      }
+
+      askButton.disabled = true;
+
+      responseElement.innerHTML = `
+        <div class="agent-loader">
+          <div class="shopping-agent">
+            <div class="agent-head"></div>
+            <div class="agent-eyes"></div>
+            <div class="agent-cart">🛒</div>
+          </div>
+          <div class="agent-status">
+            <strong>SmartShop AI</strong>
+            <span>Searching for the best products...</span>
+            <div class="agent-dots"></div>
+          </div>
+        </div>
+      `;
 
       try {
         const response = await fetch(`${API_BASE_URL}/query`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: queryInput.value })
+          body: JSON.stringify({
+            query: query,
+            session_id: sessionId
+          })
         });
 
         const data = await response.json();
 
+        if (data.session_id) {
+          sessionId = data.session_id;
+          sessionStorage.setItem("smartshop_session_id", sessionId);
+        }
+
         if (!response.ok) {
-          throw new Error(data.detail || "The request failed.");
+          throw new Error(data.detail || data.error || "The request failed.");
         }
 
         responseElement.innerHTML = renderMarkdown(data.response);
       } catch (error) {
-        responseElement.textContent = error.message;
+        responseElement.textContent = error.message || "Failed to connect to the server. Please try again later.";
+        console.error("Error during fetch:", error);
+      } finally {
+        askButton.disabled = false;
       }
     });
   </script>

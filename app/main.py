@@ -2,8 +2,9 @@ import logging
 import os
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -53,3 +54,19 @@ app.add_middleware(
 
 app.include_router(router)
 app.mount("/static", StaticFiles(directory="static", html=True), name="static")
+
+
+@app.middleware("http")
+async def log_cors_origin(request: Request, call_next):
+    origin = request.headers.get("origin")
+    origin_hostname = urlsplit(origin).hostname if origin else "none"
+
+    logger = logging.getLogger("smart_shop_ai.cors")
+    logger.info(
+        "CORS request origin_hostname=%s method=%s path=%s",
+        origin_hostname,
+        request.method,
+        request.url.path,
+    )
+
+    return await call_next(request)

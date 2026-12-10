@@ -24,6 +24,9 @@ class RecommendationState(TypedDict):
     recommendation_text: str
     final_report: str
     current_agent: str
+    retry_count: int
+    review_status: str
+    review_feedback: str
 
 
 rec_memory = MemorySaver()
@@ -82,8 +85,8 @@ def initialize_specialist_agents():
             - **Features:** [Key features of the product]
             - **Store Policies:** [Applicable return, refund, or shipping policies]
             - **Review Summary:** [Concise summary of customer feedback, highlighting sentiment, pros, and cons]
-            - **Price Comparison Summary:** [Comparison across multiple brands for this product type]
-            - **Feature Comparison Summary:** [Comparison of specifications across multiple brands]
+            - **Price Comparison Summary:** Create a clear, human-readable Markdown table with one column for Brand, one for Model, and one for Price. Use a separate row for each product. Use these exact table headers: `| Brand | Model | Price |`. Do not flatten or escape the table; each header and separator row must be on separate lines.
+            - **Feature Comparison Summary:** Create a clear, human-readable Markdown table comparing specifications across multiple brands. Use the columns `Brand`, `Model`, and only the relevant product features (for example, processor, RAM, storage, display, battery). Use one separate row per product and include a valid Markdown separator row.
 
             ---
 
@@ -111,27 +114,66 @@ def recommendation_node(state: RecommendationState):
     thread_id = state.get("thread_id", "shared-workflow-session")
     start_time = time.perf_counter()
     logger.info("Recommendation node started session_id=%s", thread_id)
-    state["current_agent"] = "product_rec_agent"
+
+    retry_count = state.get("retry_count", 0)
+    review_feedback = state.get("review_feedback", "")
+
+    recommendation_query = state["query"]
+    if review_feedback:
+        recommendation_query = (
+            f"{state['query']}\n\n"
+            f"The previous report was incomplete. Improve the recommendation data: "
+            f"{review_feedback}"
+        )
 
     agent_config = {"configurable": {"thread_id": thread_id}}
 
     response = product_rec_agent.invoke(
-        {"messages": [{"role": "user", "content": state["query"]}]},
+        {"messages": [{"role": "user", "content": recommendation_query}]},
         config=agent_config
     )
 
     text_output = response["messages"][-1].content
     duration = time.perf_counter() - start_time
     logger.info(
-        "Recommendation node completed session_id=%s duration=%.2fs output_chars=%d",
+        "Recommendation node completed session_id=%s retry=%d duration=%.2fs output_chars=%d",
         thread_id,
+        retry_count,
         duration,
         len(text_output),
     )
 
     return {
-        "recommendation_text": text_output
+        "recommendation_text": text_output,
+        "current_agent": "product_rec_agent",
     }
+
+
+def assess_report(report: str) -> tuple[str, str]:
+    """Apply a lightweight quality check before finalizing a report."""
+    normalized = report.lower()
+
+    if len(report.strip()) < 250:
+        return "needs_improvement", "The report is too short and may be missing useful details."
+
+    missing_sections = []
+    if "recommended product" not in normalized:
+        missing_sections.append("a recommended product")
+    if "conclusion" not in normalized:
+        missing_sections.append("a conclusion")
+
+    if missing_sections:
+        return "needs_improvement", "Add " + " and ".join(missing_sections) + "."
+
+    failure_markers = (
+        "no context available",
+        "unable to recommend",
+        "cannot make a recommendation",
+    )
+    if any(marker in normalized for marker in failure_markers):
+        return "needs_improvement", "Retrieve more product evidence and provide a usable recommendation."
+
+    return "satisfied", "The report contains a recommendation and conclusion."
 
 
 def review_and_report_node(state: RecommendationState):
@@ -139,21 +181,51 @@ def review_and_report_node(state: RecommendationState):
     thread_id = state.get("thread_id", "shared-workflow-session")
     start_time = time.perf_counter()
     logger.info("Review node started session_id=%s", thread_id)
-    state["current_agent"] = "review_sum_agent"
 
-    # Invoke the chain directly by passing our state dictionary
     response = review_sum_agent.invoke(state)
+    report = str(response.content)
+
+    review_status, review_feedback = assess_report(report)
+    retry_count = state.get("retry_count", 0)
+    if review_status == "needs_improvement":
+        retry_count += 1
 
     duration = time.perf_counter() - start_time
     logger.info(
-        "Review node completed session_id=%s duration=%.2fs output_chars=%d",
+        "Review node completed session_id=%s status=%s retry=%d duration=%.2fs output_chars=%d",
         thread_id,
+        review_status,
+        retry_count,
         duration,
-        len(response.content),
+        len(report),
     )
+
     return {
-        "final_report": response.content
+        "final_report": report,
+        "current_agent": "review_sum_agent",
+        "retry_count": retry_count,
+        "review_status": review_status,
+        "review_feedback": review_feedback,
     }
+
+
+def route_after_review(state: RecommendationState) -> str:
+    """Send unsatisfactory reports back to the recommendation agent."""
+    max_retries = 2
+
+    if state.get("review_status") == "satisfied":
+        return "end"
+
+    if state.get("retry_count", 0) <= max_retries:
+        logger.info(
+            "Handoff to recommendation agent session_id=%s retry=%d feedback=%s",
+            state.get("thread_id", "shared-workflow-session"),
+            state.get("retry_count", 0),
+            state.get("review_feedback", ""),
+        )
+        return "recommendation"
+
+    return "end"
 
 # 2. Construct and compile the Sequential StateGraph
 extended_workflow = StateGraph(RecommendationState)
@@ -162,7 +234,14 @@ extended_workflow.add_node("review", review_and_report_node)
 
 extended_workflow.add_edge(START, "recommendation")
 extended_workflow.add_edge("recommendation", "review")
-extended_workflow.add_edge("review", END)
+extended_workflow.add_conditional_edges(
+    "review",
+    route_after_review,
+    {
+        "recommendation": "recommendation",
+        "end": END,
+    },
+)
 
 # ---------------------------------------------------
 # Compile the graph
@@ -171,15 +250,21 @@ app = extended_workflow.compile()
 
 logger.info("✅ LangGraph workflow compiled!")
 logger.info(f"📊 Graph nodes: {list(app.get_graph().nodes.keys())}")
-logger.info("🔗 Execution order: START → recommendation → review → END")
+mermaid_workflow = app.get_graph().draw_mermaid()
+logger.info("🔗 LangGraph Mermaid workflow:\n%s", mermaid_workflow)
 
 # Initialize the specialist agents with an initial blank state structure
 product_rec_agent, review_sum_agent = initialize_specialist_agents()
 
 def run_query(query: str, session_id: str) -> str:
+    
+    logger.info("-"*30)
+    logger.info("🤖 MULTI-AGENT SYSTEM: Starting pipeline...")
+    logger.info("-"*30)
+
     start_time = time.perf_counter()
     logger.info(
-        "LangGraph pipeline started session_id=%s query_length=%d",
+        "LangGraph workflow started session_id=%s query_length=%d",
         session_id,
         len(query),
     )
@@ -190,7 +275,10 @@ def run_query(query: str, session_id: str) -> str:
         "thread_id": session_id,
         "recommendation_text": "",
         "final_report": "",
-        "current_agent": "starting"
+        "current_agent": "starting",
+        "retry_count": 0,
+        "review_status": "pending",
+        "review_feedback": "",
     }
 
     try:
@@ -198,7 +286,7 @@ def run_query(query: str, session_id: str) -> str:
     except Exception as exc:
         duration = time.perf_counter() - start_time
         logger.exception(
-            "LangGraph pipeline failed session_id=%s duration=%.2fs",
+            "LangGraph workflow failed session_id=%s duration=%.2fs",
             session_id,
             duration,
         )
@@ -207,10 +295,13 @@ def run_query(query: str, session_id: str) -> str:
     duration = time.perf_counter() - start_time
     final_report = final_state.get("final_report", "")
     logger.info(
-        "LangGraph pipeline completed session_id=%s duration=%.2fs output_chars=%d",
+        "LangGraph workflow completed session_id=%s duration=%.2fs output_chars=%d",
         session_id,
         duration,
         len(final_report),
     )
+    logger.info("-"*30)
+    logger.info("✅ MULTI-AGENT PIPELINE COMPLETE!")
+    logger.info("-"*30)
 
     return final_report

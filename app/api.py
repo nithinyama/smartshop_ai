@@ -3,7 +3,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents import run_query
 
@@ -12,38 +12,51 @@ router = APIRouter()
 
 
 class QueryInput(BaseModel):
-    query: str
+    query: str = Field(..., min_length=1, max_length=500)
+    session_id: str | None = None
 
 
 @router.post("/query")
 async def handle_query(input: QueryInput):
     """Send a user question through the SmartShop multi-agent workflow."""
-    session_id = f"api-session-{uuid.uuid4()}"
-    start_time = time.perf_counter()
+    input.query = input.query.strip()
+    if not input.query:
+        raise HTTPException(status_code=422, detail="Query cannot be blank.")
 
+    session_id = input.session_id.strip() if input.session_id else ""
+    if not session_id:
+        session_id = f"api-session-{uuid.uuid4()}"
+
+    start_time = time.perf_counter()
+    logger.info("="*60)
     logger.info(
-        "POST /query started session_id=%s query_length=%d",
+        "Request received session_id=%s query_length=%d",
         session_id,
         len(input.query),
     )
+    logger.info("="*60)
 
     try:
         response = run_query(input.query, session_id)
         duration = time.perf_counter() - start_time
+        logger.info("="*60)
         logger.info(
-            "POST /query completed session_id=%s duration=%.2fs output_chars=%d",
+            "Request completed session_id=%s duration=%.2fs output_chars=%d",
             session_id,
             duration,
             len(response),
         )
-        return {"response": response}
+        logger.info("="*60)
+        return {"response": response, "session_id": session_id}
     except Exception as exc:
         duration = time.perf_counter() - start_time
+        logger.info("="*60)
         logger.exception(
-            "POST /query failed session_id=%s duration=%.2fs",
+            "Request failed session_id=%s duration=%.2fs",
             session_id,
             duration,
         )
+        logger.info("="*60)
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
