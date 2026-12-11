@@ -27,9 +27,15 @@ class RecommendationState(TypedDict):
     retry_count: int
     review_status: str
     review_feedback: str
+    conversation_summary: str
 
 
 rec_memory = MemorySaver()
+conversation_history: dict[str, list[dict[str, str]]] = {}
+conversation_summaries: dict[str, str] = {}
+MAX_CONTEXT_MESSAGES = 20
+RECENT_CONTEXT_MESSAGES = 5
+
 product_rec_agent = None
 review_sum_agent = None
 workflow_app = None
@@ -107,6 +113,59 @@ def initialize_specialist_agents():
     logger.info("Specialist agents successfully initialized with the updated prompt!")
     return product_rec_agent, review_sum_agent
 
+def prepare_conversation_context(thread_id: str, query: str) -> str:
+    """Append the current question and summarize older exchanges when the history limit is reached."""
+    global rec_memory
+
+    history = conversation_history.setdefault(thread_id, [])
+    history.append({"role": "user", "content": query})
+
+    if len(history) > MAX_CONTEXT_MESSAGES:
+        older_history = history[:-RECENT_CONTEXT_MESSAGES]
+        conversation_history[thread_id] = history[-RECENT_CONTEXT_MESSAGES:]
+
+        existing_summary = conversation_summaries.get(thread_id, "")
+        transcript = "\n".join(
+            f"{message['role'].upper()}: {message['content']}"
+            for message in older_history
+        )
+        summary_prompt = (
+            "Summarize this SmartShop conversation for future product recommendations. "
+            "Preserve the user's budget, brands, categories, features, constraints, "
+            "price range, preferred products, rejected products, and any purchase history. "
+            "Remove repetition and omit unrelated detail.\n\n"
+            f"Existing summary:\n{existing_summary or 'None'}\n\n"
+            f"Older conversation:\n{transcript}"
+        )
+
+        try:
+            response = llm.invoke(summary_prompt)
+            conversation_summaries[thread_id] = str(response.content).strip()
+            logger.info(
+                "Conversation summarized session_id=%s retained_history=%d summary_chars=%d",
+                thread_id,
+                RECENT_CONTEXT_MESSAGES,
+                len(conversation_summaries[thread_id]),
+            )
+
+            # Discard the oversized agent checkpointer history after injecting the summary.
+            rec_memory = MemorySaver()
+            initialize_specialist_agents()
+        except Exception as exc:
+            logger.exception(
+                "Conversation summarization failed; retaining recent history for session_id=%s",
+                thread_id,
+            )
+
+    return conversation_summaries.get(thread_id, "")
+
+
+def record_assistant_response(thread_id: str, response: str) -> None:
+    """Keep the most recent assistant response alongside the bounded conversation history."""
+    history = conversation_history.setdefault(thread_id, [])
+    history.append({"role": "assistant", "content": response[:4000]})
+
+
 # 1. Define the sequential nodes using the updated state flow
 def recommendation_node(state: RecommendationState):
 
@@ -119,6 +178,13 @@ def recommendation_node(state: RecommendationState):
     review_feedback = state.get("review_feedback", "")
 
     recommendation_query = state["query"]
+    conversation_summary = state.get("conversation_summary", "")
+    if conversation_summary:
+        recommendation_query = (
+            f"Previous conversation summary:\n{conversation_summary}\n\n"
+            f"Current user question:\n{recommendation_query}"
+        )
+
     if review_feedback:
         recommendation_query = (
             f"{state['query']}\n\n"
@@ -189,6 +255,9 @@ def review_and_report_node(state: RecommendationState):
     retry_count = state.get("retry_count", 0)
     if review_status == "needs_improvement":
         retry_count += 1
+
+    # Record the assistant's report response for potential future reference
+    record_assistant_response(thread_id, report)
 
     duration = time.perf_counter() - start_time
     logger.info(
@@ -269,6 +338,9 @@ def run_query(query: str, session_id: str) -> str:
         len(query),
     )
 
+    # Prepare and inject the conversation context summary for returning users
+    conversation_summary = prepare_conversation_context(session_id, query)
+
     # Initial state — only the input field is filled
     initial_state = {
         "query": query,
@@ -279,6 +351,7 @@ def run_query(query: str, session_id: str) -> str:
         "retry_count": 0,
         "review_status": "pending",
         "review_feedback": "",
+        "conversation_summary": conversation_summary,
     }
 
     try:
@@ -304,4 +377,6 @@ def run_query(query: str, session_id: str) -> str:
     logger.info("✅ MULTI-AGENT PIPELINE COMPLETE!")
     logger.info("-"*30)
 
+    record_assistant_response(session_id, final_report)
+    
     return final_report
