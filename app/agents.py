@@ -82,6 +82,9 @@ def initialize_specialist_agents():
             ### Core Rules:
             1. Base your report strictly on the provided data. Do not make up or hallucinate any details.
             2. Do not include a section header if there is no information available for it.
+            3. If no relevant product is found, do not use the `Recommended Product` section.
+            4. Never use placeholders such as `N/A`, `None`, or `Not available` for product fields when no product is found.
+            5. For a no-match query, return a short clear `## Conclusion` explaining that no matching product was found and what the user can do next.
 
             ### Response Structure
             For each recommended product, use this compact format:
@@ -218,6 +221,27 @@ def recommendation_node(state: RecommendationState):
 def assess_report(report: str) -> tuple[str, str]:
     """Apply a lightweight quality check before finalizing a report."""
     normalized = report.lower()
+
+    no_match_markers = (
+        "no specific product",
+        "no matching product",
+        "no relevant product",
+        "product not found",
+        "could not find",
+        "does not relate",
+        "doesn't relate",
+        "does not match",
+    )
+    is_no_match = any(marker in normalized for marker in no_match_markers)
+
+    if is_no_match:
+        if "conclusion" not in normalized:
+            return "needs_improvement", "Add a conclusion explaining that no matching product was found."
+        if "**brand:** n/a" in normalized or "**price:** n/a" in normalized:
+            return "needs_improvement", "Remove placeholder product fields when no product matches."
+        if "n/a" in normalized:
+            return "needs_improvement", "Remove N/A placeholders from the no-match response."
+        return "satisfied", "The report clearly states that no matching product was found."
 
     if len(report.strip()) < 250:
         return "needs_improvement", "The report is too short and may be missing useful details."
