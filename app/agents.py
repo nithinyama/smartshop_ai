@@ -6,6 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import create_react_agent
+from langsmith import traceable
 
 from app.rag import llm
 from app.tools import (
@@ -82,19 +83,18 @@ def initialize_specialist_agents():
             1. Base your report strictly on the provided data. Do not make up or hallucinate any details.
             2. Do not include a section header if there is no information available for it.
 
-            ### Response Structure for each product below:
-
-            ---
+            ### Response Structure
+            For each recommended product, use this compact format:
 
             ## Recommended Product: [Product Name]
-            - **Price:** [Price of the product]
+            - **Brand:** [Brand]
+            - **Price:** [Price]
             - **Features:** [Key features of the product]
-            - **Store Policies:** [Applicable return, refund, or shipping policies]
-            - **Review Summary:** [Concise summary of customer feedback, highlighting sentiment, pros, and cons]
-            - **Price Comparison Summary:** Create a clear, human-readable Markdown table with one column for Brand, one for Model, and one for Price. Use a separate row for each product. Use these exact table headers: `| Brand | Model | Price |`. Do not flatten or escape the table; each header and separator row must be on separate lines.
-            - **Feature Comparison Summary:** Create a clear, human-readable Markdown table comparing specifications across multiple brands. Use the columns `Brand`, `Model`, and only the relevant product features (for example, processor, RAM, storage, display, battery). Use one separate row per product and include a valid Markdown separator row.
+            - **Stock:** [Include only when available and relevant]
+            - **Review Summary:** [Concise summary of customer feedback, highlighting sentiment, including pros or cons when available]
+            - **Store Policies:** [Include only when relevant to the user's question]
 
-            ---
+            Do not repeat comparison information under each product. If the user asks for a comparison or you recommend multiple products, add one `## Comparison` section after the product summaries. Use one Markdown table for the relevant comparison, with a header row, a separator row, and one product per row. Put every table row on its own line. Do not create a comparison table when recommending only one product. Keep the report concise and easy to scan.
 
             ### Conclusion
             [Final recommendations, synthesized thoughts, or next steps for the customer]
@@ -325,6 +325,8 @@ logger.info("🔗 LangGraph Mermaid workflow:\n%s", mermaid_workflow)
 # Initialize the specialist agents with an initial blank state structure
 product_rec_agent, review_sum_agent = initialize_specialist_agents()
 
+
+@traceable(name="smartshop.run_query", run_type="chain")
 def run_query(query: str, session_id: str) -> str:
     
     logger.info("-"*30)

@@ -12,4 +12,6 @@ pytest
 langchain==1.3.14
 langchain-text-splitters==1.1.2
 langchain-openai==1.4.2
+langsmith
 pinecone
+langsmith

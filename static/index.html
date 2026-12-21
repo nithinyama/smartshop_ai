@@ -115,6 +115,31 @@
       border-left: 3px solid #bbb;
       color: #555;
     }
+    #response .table-wrap {
+      width: 100%;
+      margin: 1em 0;
+      overflow-x: auto;
+      border: 1px solid #e1e6f0;
+      border-radius: 10px;
+    }
+    #response table {
+      width: 100%;
+      min-width: 420px;
+      border-collapse: collapse;
+      font-size: 14px;
+      text-align: left;
+    }
+    #response th, #response td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #e8ebf2;
+    }
+    #response th {
+      color: #34446b;
+      background: #f3f6fc;
+      font-weight: 700;
+    }
+    #response tbody tr:nth-child(even) { background: #fafbfe; }
+    #response tbody tr:last-child td { border-bottom: 0; }
     .agent-loader {
       display: flex;
       align-items: center;
@@ -282,7 +307,11 @@
     }
 
     function renderMarkdown(markdown) {
-      const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+      const normalizedMarkdown = String(markdown || "")
+        .replace(/\r\n?/g, "\n")
+        // Recover table rows that the model flattened together as `||` or `| |`.
+        .replace(/\|\s*\|/g, "|\n|");
+      const lines = normalizedMarkdown.split("\n");
       let html = "";
       let paragraph = [];
       let listType = null;
@@ -301,6 +330,17 @@
         }
         listType = null;
         listItems = [];
+      };
+
+      const parseTableRow = (line) => line.trim()
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map(cell => cell.trim());
+
+      const isTableSeparator = (line) => {
+        const cells = parseTableRow(line);
+        return cells.length > 1 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
       };
 
       for (let index = 0; index < lines.length; index++) {
@@ -323,6 +363,30 @@
             index++;
           }
           html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+          continue;
+        }
+
+        if (trimmed.includes("|") && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+          flushParagraph();
+          flushList();
+
+          const headers = parseTableRow(trimmed);
+          const rows = [];
+          index += 2;
+          while (index < lines.length && lines[index].trim().includes("|")) {
+            rows.push(parseTableRow(lines[index]));
+            index++;
+          }
+          index--;
+
+          const columnCount = Math.max(headers.length, ...rows.map(row => row.length));
+          const renderCells = (cells, tag) => Array.from({ length: columnCount }, (_, cellIndex) =>
+            `<${tag}>${renderInline(cells[cellIndex] || "")}</${tag}>`
+          ).join("");
+
+          html += `<div class="table-wrap"><table><thead><tr>${renderCells(headers, "th")}</tr></thead><tbody>`;
+          html += rows.map(row => `<tr>${renderCells(row, "td")}</tr>`).join("");
+          html += "</tbody></table></div>";
           continue;
         }
 
