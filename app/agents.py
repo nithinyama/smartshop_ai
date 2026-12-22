@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 # Define the shared state structure for sequential workflow sessions
 class RecommendationState(TypedDict):
+    """State passed between LangGraph recommendation and review nodes."""
+
     query: str
     thread_id: str
     recommendation_text: str
@@ -171,6 +173,7 @@ def record_assistant_response(thread_id: str, response: str) -> None:
 
 # 1. Define the sequential nodes using the updated state flow
 def recommendation_node(state: RecommendationState):
+    """Collect product evidence using the recommendation specialist agent."""
 
     logger.info("--- Node 1: Running Product Recommendation Agent ---")
     thread_id = state.get("thread_id", "shared-workflow-session")
@@ -267,6 +270,8 @@ def assess_report(report: str) -> tuple[str, str]:
 
 
 def review_and_report_node(state: RecommendationState):
+    """Build the final report and record its quality assessment."""
+
     logger.info("--- Node 2: Running Review Summarization Agent ---")
     thread_id = state.get("thread_id", "shared-workflow-session")
     start_time = time.perf_counter()
@@ -352,6 +357,7 @@ product_rec_agent, review_sum_agent = initialize_specialist_agents()
 
 @traceable(name="smartshop.run_query", run_type="chain")
 def run_query(query: str, session_id: str) -> str:
+    """Execute the complete SmartShop workflow for one user query."""
     
     logger.info("-"*30)
     logger.info("🤖 MULTI-AGENT SYSTEM: Starting pipeline...")

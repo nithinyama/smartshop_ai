@@ -1,3 +1,5 @@
+"""Validated PostgreSQL queries for products, reviews, and store policies."""
+
 from typing import List
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import text
@@ -9,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def load_products(product_ids: List[str]) -> List[Product]:
-    """Queries products from the database by a list of product IDs and returns validated Product Pydantic models."""
+    """Load and validate products matching the supplied product IDs."""
     try:
         if not product_ids:
             return []
@@ -42,7 +44,7 @@ def load_products(product_ids: List[str]) -> List[Product]:
         raise
 
 def load_reviews(product_ids: List[str]) -> List[Review]:
-    """Queries reviews from the database and returns validated Review Pydantic models."""
+    """Load and validate reviews associated with the supplied product IDs."""
     try:
         # Use our new transaction-safe context manager
         with get_db_session() as session:
@@ -68,7 +70,7 @@ def load_reviews(product_ids: List[str]) -> List[Review]:
         raise
 
 def load_store_policies() -> List[StorePolicy]:
-    """Queries all store policies from the database and returns validated StorePolicy Pydantic models."""
+    """Load and validate all store policies from PostgreSQL."""
     try:
         # Use our new transaction-safe context manager
         with get_db_session() as session:
@@ -93,7 +95,7 @@ def load_store_policies() -> List[StorePolicy]:
         raise
 
 def load_all_products() -> List[Product]:
-    """Queries all products from the database and returns them as validated Product Pydantic models."""
+    """Load and validate the complete product catalog."""
     try:
         with get_db_session() as session:
             logger.info("\n--- Querying and Validating All Products ---")

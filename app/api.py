@@ -12,13 +12,15 @@ router = APIRouter()
 
 
 class QueryInput(BaseModel):
+    """Validated request payload for SmartShop queries."""
+
     query: str = Field(..., min_length=1, max_length=500)
     session_id: str | None = None
 
 
 @router.post("/query")
 async def handle_query(input: QueryInput):
-    """Send a user question through the SmartShop multi-agent workflow."""
+    """Validate an input, run the multi-agent workflow, and return its report."""
     input.query = input.query.strip()
     if not input.query:
         raise HTTPException(status_code=422, detail="Query cannot be blank.")
@@ -62,4 +64,5 @@ async def handle_query(input: QueryInput):
 
 @router.get("/")
 async def homepage():
+    """Return a basic service welcome response."""
     return {"message": "Welcome to SmartShop AI!"}

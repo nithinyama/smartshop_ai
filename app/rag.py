@@ -1,5 +1,4 @@
 """RAG chain for SmartShop product questions."""
-
 import logging
 import os
 
@@ -69,8 +68,8 @@ def initialize_rag_chain():
     logger.info("RAG chain initialized successfully.")
     return rag_chain
 
-# Initialize and run immediately
+# Initialize LLM
 llm = initialize_llm()
 
-# Initialize and run immediately
+# Initialize RAG chain
 rag_chain = initialize_rag_chain()

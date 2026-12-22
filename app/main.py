@@ -58,6 +58,8 @@ app.mount("/static", StaticFiles(directory="static", html=True), name="static")
 
 @app.middleware("http")
 async def log_cors_origin(request: Request, call_next):
+    """Log request origin metadata before delegating to the application."""
+
     origin = request.headers.get("origin")
     origin_hostname = urlsplit(origin).hostname if origin else "none"
 
