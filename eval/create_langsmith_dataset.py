@@ -5,7 +5,7 @@ Run from the project root:
 
 Required environment variables:
     LANGSMITH_API_KEY
-    LANGSMITH_PROJECT=smartshop (optional, used for traces)
+    LANGSMITH_PROJECT
 """
 
 from dotenv import load_dotenv
@@ -13,7 +13,7 @@ from langsmith import Client
 from langsmith.schemas import DataType
 
 
-DATASET_NAME = "smartshop-agent-evaluation"
+DATASET_NAME = "smartshop-agent-evaluation_v2"
 
 
 EXAMPLES = [
@@ -52,7 +52,7 @@ EXAMPLES = [
                 },
                 {
                     "role": "user",
-                    "content": "Which matching options have best user feedback?",
+                    "content": "Give me one that have best user reviews?",
                 },
             ],
             "scenario": "conversation_context_retention",

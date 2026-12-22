@@ -8,6 +8,7 @@ import os
 import sys
 import uuid
 from pathlib import Path
+import json
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -20,7 +21,7 @@ from langsmith import Client
 from app.agents import run_query
 
 
-DATASET_NAME = "smartshop-agent-evaluation"
+DATASET_NAME = "smartshop-agent-evaluation_v2"
 EXPERIMENT_PREFIX = "smartshop-gpt-4o-mini"
 
 
@@ -92,13 +93,35 @@ def gpt_quality_evaluator(run, example) -> dict:
         f"Reference answer: {reference}\n"
         f"Actual answer: {answer}\n\n"
         "Score 1 only if the response is relevant, factual, and satisfies the scenario. "
-        "Score 0 if it invents facts, does not handle a missing product, or ignores conversation context. "
-        "Return only 0 or 1."
+        "Score 0 if it invents facts, does not handle a missing product, or ignores conversation context.\n"
+        "Return valid JSON only in this exact format: "
+        '{"score": 1, "reason": "brief, specific explanation of the rating"}'
+        " Base the reason on the actual response and explain what requirement was met or missed."
     )
 
     judge_answer = str(judge.invoke(prompt).content).strip()
-    score = 1 if judge_answer.startswith("1") else 0
-    return {"key": "gpt_4o_mini_quality", "score": score}
+
+    try:
+        parsed = json.loads(judge_answer)
+        score = 1 if parsed.get("score") == 1 else 0
+        reason = str(parsed.get("reason", "No reason provided by the judge.")).strip()
+    except json.JSONDecodeError:
+        fenced = judge_answer.strip("`").strip()
+        if fenced.startswith("json"):
+            fenced = fenced[4:].strip()
+        try:
+            parsed = json.loads(fenced)
+            score = 1 if parsed.get("score") == 1 else 0
+            reason = str(parsed.get("reason", "No reason provided by the judge.")).strip()
+        except json.JSONDecodeError:
+            score = 0
+            reason = "The judge did not return valid JSON: " + judge_answer
+
+    return {
+        "key": "gpt_4o_mini_quality",
+        "score": score,
+        "comment": reason,
+    }
 
 
 def main() -> None:
